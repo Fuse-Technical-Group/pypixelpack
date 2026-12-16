@@ -1,3 +1,10 @@
+# [0.6.0](https://github.com/Fuse-Technical-Group/pypixelpack/compare/v0.5.1...v0.6.0) (2026-12-16)
+
+
+### Features
+
+* **encoding:** refuse encode and decode calls that name no subsampling ([42a43b4](https://github.com/Fuse-Technical-Group/pypixelpack/commit/42a43b44846204cabc2767c2b7fb6534b351d64e))
+
 ## [0.5.1](https://github.com/Fuse-Technical-Group/pypixelpack/compare/v0.5.0...v0.5.1) (2026-11-16)
 
 
