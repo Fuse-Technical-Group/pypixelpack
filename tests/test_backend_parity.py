@@ -132,7 +132,7 @@ def test_encode_codes_agree_eager(matrix: str, levels: str) -> None:
     """The float32 agreement check over the parameter grid, eager only:
     matrix and levels change scalar constants, not the traced graph."""
     rgb = rgb_frame(_HEIGHT, _WIDTH)
-    kw: dict[str, Any] = {"matrix": matrix, "levels": levels}
+    kw: dict[str, Any] = {"matrix": matrix, "levels": levels, "subsampling": "444"}
     out = encode(torch.from_numpy(rgb), **kw, xp=torch)
     np.testing.assert_array_equal(out.to(torch.int64).numpy(), encode(rgb, **kw))
 

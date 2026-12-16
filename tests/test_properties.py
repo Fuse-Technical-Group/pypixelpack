@@ -317,8 +317,8 @@ def test_decode_inverts_encode_within_half_a_code(
             e_y + 2 * (1 - kb) * e_c,
         ]
     )
-    codes = encode(rgb, matrix=matrix, levels=levels, bits=bits)
-    back = decode(codes, matrix=matrix, levels=levels, bits=bits)
+    codes = encode(rgb, matrix=matrix, levels=levels, bits=bits, subsampling="444")
+    back = decode(codes, matrix=matrix, levels=levels, bits=bits, subsampling="444")
     assert back.dtype == np.float32
     assert (np.abs(back - rgb) <= bound + _FLOAT_SLACK).all()
 
@@ -339,7 +339,7 @@ def test_a_grey_carries_no_colour_difference(
 ) -> None:
     levels, bits = level_depth
     rgb = np.full((height, width, 3), value, np.float32)
-    codes = encode(rgb, matrix=matrix, levels=levels, bits=bits)
+    codes = encode(rgb, matrix=matrix, levels=levels, bits=bits, subsampling="444")
     mid = legal_codes(levels=levels, bits=bits).chroma_mid
     assert (codes[..., 1:] == mid).all()
 
@@ -362,7 +362,7 @@ def test_a_flat_frame_subsamples_to_its_full_resolution_codes(
 ) -> None:
     """A filter of equal samples is that sample, at any width or height."""
     rgb = np.broadcast_to(np.array(colour, np.float32), (height, width, 3)).copy()
-    full = encode(rgb, matrix=matrix)
+    full = encode(rgb, matrix=matrix, subsampling="444")
     reduced = encode(rgb, matrix=matrix, subsampling=subsampling, siting=siting)
     np.testing.assert_array_equal(reduced, full)
 
@@ -374,7 +374,7 @@ def test_subsampled_chroma_is_one_sample_per_block(
     """Luma is the full-resolution luma; chroma repeats across each pair,
     and down each row pair for 4:2:0, odd edges included."""
     codes = encode(rgb, subsampling=subsampling, siting=siting)
-    np.testing.assert_array_equal(codes[..., 0], encode(rgb)[..., 0])
+    np.testing.assert_array_equal(codes[..., 0], encode(rgb, subsampling="444")[..., 0])
     chroma = codes[..., 1:]
     width = chroma.shape[1]
     np.testing.assert_array_equal(
@@ -437,7 +437,7 @@ def test_decode_clamps_any_legal_code_into_the_rgb_cube(
         )
     )
     codes = np.concatenate((luma[..., None], chroma), axis=-1)
-    rgb = decode(codes, matrix=matrix, levels=levels, bits=bits)
+    rgb = decode(codes, matrix=matrix, levels=levels, bits=bits, subsampling="444")
     assert rgb.min() >= 0.0
     assert rgb.max() <= 1.0
 

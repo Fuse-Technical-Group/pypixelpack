@@ -138,7 +138,8 @@ clamp to the level range.
   `(H, W, 3)` float RGB in `[0, 1]` to `(H, W, 3)` `uint16`
   `[Y, Cb, Cr]`. Passing `layout` selects the depth and subsampling that
   layout carries, and a `bits` or `subsampling` that contradicts it is
-  refused. Without a layout, they default to 10 and `444`. A subsampled
+  refused. Without a layout, `subsampling` is required and `bits` defaults
+  to 10. A subsampled
   result writes each chroma sample to every pixel it covers, which is
   the shape `pack` reads.
 - `decode(ycbcr, *, matrix="bt709", levels="narrow", layout=None,
@@ -157,8 +158,10 @@ clamp to the level range.
   difference as `chroma_mid`. Narrow range can't represent every code, so
   `len(legal_codes().luma)` is 877.
 
-`encode` and `decode` raise `ValueError` for an unknown matrix, level
-range, subsampling, or siting. They also raise it for `bits` outside
+`encode` and `decode` raise `ValueError` when a call names neither a
+layout nor a subsampling, because 4:2:2 codes decoded as 4:4:4 give a
+wrong picture with no error. They also raise it for an unknown matrix,
+level range, subsampling, or siting, for `bits` outside
 8–16, for `fullprotect` at any depth but 8, 10, or 12, and for a layout
 that carries no component encoding. `encode_rgb` and `decode_rgb` raise
 it for an unknown level range and for `bits` outside 8–16.

@@ -128,6 +128,9 @@ colour matrix (`bt601`, `bt709`, `bt2020`), a level range (`narrow`,
 chroma siting, and a bit depth
 from 8 to 16 — or a layout name, which selects the depth and subsampling
 that wire format carries and refuses a keyword that contradicts them.
+Without a layout, the depth defaults to 10 bits and the subsampling has no
+default: `encode` and `decode` shall refuse a call that names neither a
+layout nor a subsampling.
 `encode` and `decode` are each other's inverse to within half a code per
 component, round half to even in float32 on every backend so host and
 device agree, and take the same `xp` as the layouts. `legal_codes`
@@ -222,6 +225,14 @@ names its encoding.** `encode(rgb)` at defaults packed to v210 would
 silently drop odd-column chroma, and an 8-bit encode would land narrow
 levels in a 10-bit container as valid bytes and a wrong picture; the
 `ENCODINGS` table makes the wire's expectation the thing a caller names.
+**Why the subsampling has no default.** A subsampled array keeps the full
+shape, so codes `unpack` returned for a 4:2:2 layout decode as `444`
+without complaint: each chroma sample is repeated over its pair rather
+than placed by its siting, a wrong picture and no error. A `444` default
+was rejected for that reason, and so was guessing the subsampling from
+the array, which equal neighbouring chroma does not settle. The depth
+keeps its default, because a wrong depth moves every code and shows at
+once.
 
 ## Consumers §spec:consumers
 
