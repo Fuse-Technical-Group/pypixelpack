@@ -60,7 +60,7 @@ _LEVELS = ("narrow", "full", "fullprotect")
 # codes at. No standard states them at another depth, and a guessed span
 # would clamp a real source's picture wrongly, so other depths are refused.
 _FULLPROTECT_BITS = (8, 10, 12)
-_DEFAULT_BITS, _DEFAULT_SUBSAMPLING = 10, "444"
+_DEFAULT_BITS = 10
 
 
 class LegalCodes(NamedTuple):
@@ -159,10 +159,12 @@ def encoding_for(layout: str) -> tuple[int, str]:
 def _resolve(
     layout: str | None, bits: int | None, subsampling: str | None
 ) -> tuple[int, str]:
-    """Depth and subsampling from a layout, explicit keywords, or defaults.
+    """Depth and subsampling from a layout, or from the keywords.
 
-    A layout names what the wire expects; a keyword that contradicts it
-    is refused rather than silently overridden.
+    A layout names what the wire expects, and a keyword that contradicts it
+    is refused. Without a layout, the depth defaults and the subsampling
+    has to be named: subsampled codes read as ``"444"`` decode with each
+    chroma sample repeated, a wrong picture that raises nothing.
     """
     if layout is not None:
         l_bits, l_sub = encoding_for(layout)
@@ -172,10 +174,11 @@ def _resolve(
                 f"bits={bits!r}, subsampling={subsampling!r} contradict it"
             )
         return l_bits, l_sub
-    return (
-        _DEFAULT_BITS if bits is None else bits,
-        _DEFAULT_SUBSAMPLING if subsampling is None else subsampling,
-    )
+    if subsampling is None:
+        raise ValueError(
+            "name a subsampling ('444', '422' or '420') or a layout; neither was given"
+        )
+    return _DEFAULT_BITS if bits is None else bits, subsampling
 
 
 def _channels(xp: Any, pixels: Any) -> tuple[Any, Any, Any]:
@@ -360,11 +363,14 @@ def encode(
 
     ``layout`` selects the depth and subsampling a wire format expects
     (``"v210"`` is 10-bit 4:2:2, ``"2vuy"`` 8-bit 4:2:2); otherwise
-    ``bits`` and ``subsampling`` default to 10 and ``"444"``. ``"422"``
+    ``subsampling`` is required and ``bits`` defaults to 10. ``"422"``
     and ``"420"`` place chroma where ``siting`` says: ``"cosited"`` on the
     even samples (and lines), as ST 2036-1 and BT.709 site it, or
     ``"centred"`` between them by plain average. Codes clamp to the level
     range's span. On ``xp``, on the input's device.
+
+    Raises :class:`ValueError` when neither ``layout`` nor ``subsampling``
+    is given.
     """
     kr, kg, kb = _matrix(matrix)
     bits, subsampling = _resolve(layout, bits, subsampling)
@@ -400,9 +406,11 @@ def decode(
     chroma sample in every pixel of its pair (and row pair, for ``"420"``);
     decode reads the sample from the pair's first pixel and places it as
     ``siting`` says: ``"cosited"`` interpolates the pixels between samples,
-    ``"centred"`` repeats each sample over its pixels. ``"444"``, the
-    default without a layout, reads every pixel's own chroma. Any integer
-    dtype is accepted.
+    ``"centred"`` repeats each sample over its pixels. ``"444"`` reads
+    every pixel's own chroma. Any integer dtype is accepted.
+
+    Raises :class:`ValueError` when neither ``layout`` nor ``subsampling``
+    is given, as :func:`encode` does.
     """
     kr, kg, kb = _matrix(matrix)
     bits, subsampling = _resolve(layout, bits, subsampling)

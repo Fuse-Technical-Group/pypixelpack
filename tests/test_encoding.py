@@ -64,7 +64,7 @@ def _gradient() -> np.ndarray:
 def test_bt709_narrow_golden_codes(
     rgb: tuple[float, float, float], ycbcr: tuple[int, int, int]
 ) -> None:
-    out = encode(_rgb(rgb))
+    out = encode(_rgb(rgb), subsampling="444")
     assert out.dtype == np.uint16
     assert out.shape == (1, 1, 3)
     assert out[0, 0].tolist() == list(ycbcr)
@@ -73,18 +73,23 @@ def test_bt709_narrow_golden_codes(
 def test_encode_clamps_to_the_legal_span() -> None:
     """A scene-referred frame runs past 1.0 and narrow range has nowhere
     to put it; the codes stop at the span's ends rather than wrapping."""
-    out = encode(_rgb((2.0, 2.0, 2.0), (-1.0, 2.0, -1.0), (2.0, -1.0, 2.0)))
+    out = encode(
+        _rgb((2.0, 2.0, 2.0), (-1.0, 2.0, -1.0), (2.0, -1.0, 2.0)), subsampling="444"
+    )
     assert out[0].tolist() == [[940, 512, 512], [940, 64, 64], [64, 960, 960]]
 
 
 def test_rounding_is_half_to_even() -> None:
     """Luma 0.5/876 sits exactly on 64.5: half-even gives 64, half-up 65."""
-    assert encode(_rgb((0.5 / 876, 0.5 / 876, 0.5 / 876)))[0, 0, 0] == 64
+    assert (
+        encode(_rgb((0.5 / 876, 0.5 / 876, 0.5 / 876)), subsampling="444")[0, 0, 0]
+        == 64
+    )
 
 
 def test_decode_returns_float32_rgb_in_unit_range() -> None:
     codes = np.array([[[64, 512, 512], [940, 512, 512], [1023, 0, 0]]], np.uint16)
-    out = decode(codes)
+    out = decode(codes, subsampling="444")
     assert out.dtype == np.float32
     np.testing.assert_allclose(out[0, :2], [[0.0] * 3, [1.0] * 3], atol=1e-6)
     assert float(out.max()) <= 1.0 and float(out.min()) >= 0.0
@@ -93,14 +98,16 @@ def test_decode_returns_float32_rgb_in_unit_range() -> None:
 def test_decode_accepts_any_integer_dtype() -> None:
     codes = np.array([[[502, 512, 512]]])
     for dtype in (np.uint16, np.int32, np.int64):
-        np.testing.assert_allclose(decode(codes.astype(dtype))[0, 0], 0.5, atol=1e-3)
+        np.testing.assert_allclose(
+            decode(codes.astype(dtype), subsampling="444")[0, 0], 0.5, atol=1e-3
+        )
 
 
 def test_encode_rejects_a_frame_without_three_channels() -> None:
     with pytest.raises(ValueError, match=r"\(height, width, 3\)"):
-        encode(np.zeros((2, 2, 4), dtype=np.float32))
+        encode(np.zeros((2, 2, 4), dtype=np.float32), subsampling="444")
     with pytest.raises(ValueError, match=r"\(height, width, 3\)"):
-        decode(np.zeros((2, 2), dtype=np.uint16))
+        decode(np.zeros((2, 2), dtype=np.uint16), subsampling="444")
 
 
 # --- matrix, levels and depth -----------------------------------------------
@@ -114,7 +121,9 @@ def test_bt2020_narrow_golden_codes(
     rgb: tuple[float, float, float], ycbcr: tuple[int, int, int]
 ) -> None:
     """BT.2020 KR = 0.2627, KB = 0.0593 (ITU-R BT.2020-2 Table 4)."""
-    assert encode(_rgb(rgb), matrix="bt2020")[0, 0].tolist() == list(ycbcr)
+    assert encode(_rgb(rgb), matrix="bt2020", subsampling="444")[0, 0].tolist() == list(
+        ycbcr
+    )
 
 
 @pytest.mark.parametrize(
@@ -125,7 +134,9 @@ def test_bt601_narrow_golden_codes(
     rgb: tuple[float, float, float], ycbcr: tuple[int, int, int]
 ) -> None:
     """BT.601 KR = 0.299, KB = 0.114 (ITU-R BT.601-7 section 2.5.1)."""
-    assert encode(_rgb(rgb), matrix="bt601")[0, 0].tolist() == list(ycbcr)
+    assert encode(_rgb(rgb), matrix="bt601", subsampling="444")[0, 0].tolist() == list(
+        ycbcr
+    )
 
 
 @pytest.mark.parametrize(
@@ -141,7 +152,9 @@ def test_bt709_full_golden_codes(
     rgb: tuple[float, float, float], ycbcr: tuple[int, int, int]
 ) -> None:
     """Full range spans every code: luma 0 to 2^b - 1, chroma about 2^(b-1)."""
-    assert encode(_rgb(rgb), levels="full")[0, 0].tolist() == list(ycbcr)
+    assert encode(_rgb(rgb), levels="full", subsampling="444")[0, 0].tolist() == list(
+        ycbcr
+    )
 
 
 @pytest.mark.parametrize(
@@ -159,7 +172,9 @@ def test_bt709_fullprotect_golden_codes(
     """FULLPROTECT is full range clamped to 4..1019 (SMPTE RP 2077:2013
     section 5): the full-range codes above, with the protected ends taken
     out and nothing rescaled."""
-    assert encode(_rgb(rgb), levels="fullprotect")[0, 0].tolist() == list(ycbcr)
+    assert encode(_rgb(rgb), levels="fullprotect", subsampling="444")[
+        0, 0
+    ].tolist() == list(ycbcr)
 
 
 @pytest.mark.parametrize("bits", [8, 10, 12])
@@ -169,12 +184,12 @@ def test_fullprotect_is_full_clamped_and_decodes_as_full(bits: int) -> None:
     reads it on full range's scale."""
     rgb = rgb_frame(4, 12, seed=bits)
     span = legal_codes(levels="fullprotect", bits=bits).luma
-    full = encode(rgb, levels="full", bits=bits)
-    protected = encode(rgb, levels="fullprotect", bits=bits)
+    full = encode(rgb, levels="full", bits=bits, subsampling="444")
+    protected = encode(rgb, levels="fullprotect", bits=bits, subsampling="444")
     np.testing.assert_array_equal(protected, np.clip(full, span[0], span[-1]))
     np.testing.assert_array_equal(
-        decode(protected, levels="fullprotect", bits=bits),
-        decode(protected, levels="full", bits=bits),
+        decode(protected, levels="fullprotect", bits=bits, subsampling="444"),
+        decode(protected, levels="full", bits=bits, subsampling="444"),
     )
 
 
@@ -193,7 +208,12 @@ def test_depth_scales_the_span(
     bits: int, levels: str, white: tuple[int, ...], black: tuple[int, ...]
 ) -> None:
     """Narrow range is the 8-bit span shifted up by ``bits - 8``."""
-    out = encode(_rgb((1.0, 1.0, 1.0), (0.0, 0.0, 0.0)), levels=levels, bits=bits)
+    out = encode(
+        _rgb((1.0, 1.0, 1.0), (0.0, 0.0, 0.0)),
+        levels=levels,
+        bits=bits,
+        subsampling="444",
+    )
     assert out.dtype == np.uint16
     assert out[0].tolist() == [list(white), list(black)]
 
@@ -230,21 +250,37 @@ def test_decode_inverts_encode_for_every_parameter(
     assert float(error.max()) < _EDGE_ERROR
 
 
+def test_a_call_naming_no_subsampling_is_refused() -> None:
+    """Subsampled codes decoded with no subsampling named would read as
+    4:4:4 and repeat each chroma sample, a wrong picture with no error, so
+    neither direction picks a subsampling for the caller."""
+    rgb = _rgb((0.5, 0.5, 0.5), (0.5, 0.5, 0.5))
+    codes = np.full((1, 2, 3), 512, np.uint16)
+    for call in (
+        lambda: encode(rgb),
+        lambda: encode(rgb, bits=10),
+        lambda: decode(codes),
+        lambda: decode(codes, bits=10),
+    ):
+        with pytest.raises(ValueError, match="name a subsampling"):
+            call()
+
+
 def test_unknown_parameters_are_refused() -> None:
     rgb = _rgb((0.5, 0.5, 0.5))
     with pytest.raises(ValueError, match="matrix"):
-        encode(rgb, matrix="bt470")
+        encode(rgb, matrix="bt470", subsampling="444")
     with pytest.raises(ValueError, match="levels"):
-        encode(rgb, levels="limited")
+        encode(rgb, levels="limited", subsampling="444")
     for bits in (7, 17):
         with pytest.raises(ValueError, match="bits"):
-            encode(rgb, bits=bits)
+            encode(rgb, bits=bits, subsampling="444")
     with pytest.raises(ValueError, match="subsampling"):
         encode(rgb, subsampling="411")
     with pytest.raises(ValueError, match="unknown subsampling: '411'"):
-        decode(encode(rgb), subsampling="411")
+        decode(encode(rgb, subsampling="444"), subsampling="411")
     with pytest.raises(ValueError, match="matrix"):
-        decode(np.zeros((1, 1, 3), np.uint16), matrix="bt470")
+        decode(np.zeros((1, 1, 3), np.uint16), matrix="bt470", subsampling="444")
 
 
 @pytest.mark.parametrize("bits", [9, 11, 14, 16])
@@ -255,8 +291,8 @@ def test_fullprotect_is_refused_where_no_standard_defines_it(bits: int) -> None:
     codes = np.zeros((1, 1, 3), np.uint16)
     for call in (
         lambda: legal_codes(levels="fullprotect", bits=bits),
-        lambda: encode(rgb, levels="fullprotect", bits=bits),
-        lambda: decode(codes, levels="fullprotect", bits=bits),
+        lambda: encode(rgb, levels="fullprotect", bits=bits, subsampling="444"),
+        lambda: decode(codes, levels="fullprotect", bits=bits, subsampling="444"),
         lambda: encode_rgb(rgb, levels="fullprotect", bits=bits),
         lambda: decode_rgb(codes, levels="fullprotect", bits=bits),
     ):
@@ -296,7 +332,7 @@ def test_legal_codes_is_what_encode_produces() -> None:
     )
     for levels in ("narrow", "full", "fullprotect"):
         codes = legal_codes(levels=levels)
-        out = encode(rgb, levels=levels)
+        out = encode(rgb, levels=levels, subsampling="444")
         luma, chroma = out[..., 0].ravel().tolist(), out[..., 1:].ravel().tolist()
         assert set(luma) <= set(codes.luma) and set(chroma) <= set(codes.chroma)
         assert {codes.luma[0], codes.luma[-1]} <= set(luma)
@@ -333,7 +369,10 @@ def test_422_sites_chroma_on_even_samples_by_default() -> None:
     odd pixel feeds both neighbouring pairs a quarter."""
     out = encode(_impulse(8, at=3), subsampling="422")
     assert _pair_chroma(out) == [_NEUTRAL, _QUARTER, _QUARTER, _NEUTRAL]
-    assert out[0, :, 0].tolist() == encode(_impulse(8, at=3))[0, :, 0].tolist()
+    assert (
+        out[0, :, 0].tolist()
+        == encode(_impulse(8, at=3), subsampling="444")[0, :, 0].tolist()
+    )
 
 
 def test_422_an_even_pixel_weighs_half_in_its_own_pair_alone() -> None:
@@ -409,7 +448,8 @@ def test_420_writes_each_blocks_chroma_to_all_four_pixels(
         for x in range(width):
             np.testing.assert_array_equal(chroma[y, x], chroma[y - y % 2, x - x % 2])
     np.testing.assert_array_equal(
-        out[..., 0], encode(rgb_frame(height, width, seed=width))[..., 0]
+        out[..., 0],
+        encode(rgb_frame(height, width, seed=width), subsampling="444")[..., 0],
     )
 
 
@@ -435,7 +475,7 @@ def test_422_cosited_decode_interpolates_the_odd_pixels() -> None:
     got = decode(_codes([[512, 960, 512]]), subsampling="422")
     per_pixel = _codes([[512, 960, 512]])
     per_pixel[0, :, 1] = [512, 736, 960, 736, 512, 512]
-    np.testing.assert_array_equal(got, decode(per_pixel))
+    np.testing.assert_array_equal(got, decode(per_pixel, subsampling="444"))
 
 
 def test_420_cosited_decode_interpolates_odd_lines_too() -> None:
@@ -447,20 +487,15 @@ def test_420_cosited_decode_interpolates_odd_lines_too() -> None:
         [512, 512, 512, 512],
         [512, 512, 512, 512],
     ]
-    np.testing.assert_array_equal(got, decode(per_pixel))
+    np.testing.assert_array_equal(got, decode(per_pixel, subsampling="444"))
 
 
 @pytest.mark.parametrize("subsampling", ["422", "420"])
 def test_centred_decode_repeats_each_sample_over_its_block(subsampling: str) -> None:
     codes = _codes([[512, 960, 512], [960, 512, 512]], repeat_rows=2)
     np.testing.assert_array_equal(
-        decode(codes, subsampling=subsampling, siting="centred"), decode(codes)
-    )
-
-
-def test_444_is_the_default() -> None:
-    np.testing.assert_array_equal(
-        encode(_rgb(_RED, _BLUE)), encode(_rgb(_RED, _BLUE), subsampling="444")
+        decode(codes, subsampling=subsampling, siting="centred"),
+        decode(codes, subsampling="444"),
     )
 
 
