@@ -166,7 +166,7 @@ def test_unfiltered_encode_codes_agree_eager_and_compiled(
     subsampling: str, width: int
 ) -> None:
     rgb = rgb_frame(_HEIGHT, width, seed=4)
-    kw: dict[str, Any] = {"subsampling": subsampling, "chroma_filter": False}
+    kw: dict[str, Any] = {"subsampling": subsampling, "chroma_filter": "none"}
     _assert_parity(
         lambda x: encode(x, **kw, xp=torch), rgb, encode(rgb, **kw), torch.uint16
     )

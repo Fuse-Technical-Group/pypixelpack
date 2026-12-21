@@ -459,22 +459,22 @@ _FULL_BLUE = [960, 471]
 
 
 def test_422_unfiltered_takes_each_pairs_even_sample() -> None:
-    """``chroma_filter=False`` keeps the co-sited siting and drops the
+    """``chroma_filter="none"`` keeps the co-sited siting and drops the
     filter: each pair carries its even sample's chroma, and an odd pixel
     feeds no pair."""
-    odd = encode(_impulse(8, at=3), subsampling="422", chroma_filter=False)
+    odd = encode(_impulse(8, at=3), subsampling="422", chroma_filter="none")
     assert _pair_chroma(odd) == [_NEUTRAL] * 4
-    even = encode(_impulse(8, at=4), subsampling="422", chroma_filter=False)
+    even = encode(_impulse(8, at=4), subsampling="422", chroma_filter="none")
     assert _pair_chroma(even) == [_NEUTRAL, _NEUTRAL, _FULL_BLUE, _NEUTRAL]
 
 
 def test_420_unfiltered_takes_each_blocks_even_sample_and_line() -> None:
     on_even = encode(
-        _impulse(4, at=2, height=4, row=2), subsampling="420", chroma_filter=False
+        _impulse(4, at=2, height=4, row=2), subsampling="420", chroma_filter="none"
     )
     assert _pair_chroma(on_even, row=2) == [_NEUTRAL, _FULL_BLUE]
     on_odd = encode(
-        _impulse(4, at=3, height=4, row=3), subsampling="420", chroma_filter=False
+        _impulse(4, at=3, height=4, row=3), subsampling="420", chroma_filter="none"
     )
     assert _pair_chroma(on_odd, row=2) == [_NEUTRAL, _NEUTRAL]
 
@@ -490,21 +490,41 @@ def test_unfiltered_chroma_is_exact_for_a_frame_constant_over_each_block(
     blocks = rgb_frame(4 // rows, 6, seed=3)
     frame = np.repeat(np.repeat(blocks, rows, axis=0), 2, axis=1)
     exact = encode(frame, subsampling="444")
-    out = encode(frame, subsampling=subsampling, chroma_filter=False)
+    out = encode(frame, subsampling=subsampling, chroma_filter="none")
     np.testing.assert_array_equal(out, exact)
     assert not np.array_equal(encode(frame, subsampling=subsampling), exact)
 
 
-def test_unfiltered_centred_chroma_is_refused() -> None:
-    """Centred chroma is the pair's mean by definition, so it has no single
-    sample to take unfiltered."""
+@pytest.mark.parametrize("chroma_filter", ["121", "none"])
+def test_centred_chroma_refuses_a_co_sited_filter(chroma_filter: str) -> None:
+    """Centred chroma is the pair's mean by definition, so it takes no
+    co-sited filter: unfiltered it has no single sample to take."""
     with pytest.raises(ValueError, match="chroma_filter"):
         encode(
             _rgb(_RED, _BLUE),
             subsampling="422",
             siting="centred",
-            chroma_filter=False,
+            chroma_filter=chroma_filter,
         )
+
+
+def test_centred_chroma_takes_its_mean_by_default() -> None:
+    """Naming no filter keeps centred siting's pair mean, as before."""
+    out = encode(_rgb(_RED, _BLUE), subsampling="422", siting="centred")
+    assert out[0, 0, 1:].tolist() == [685, 715]
+
+
+def test_unknown_chroma_filter_is_refused() -> None:
+    with pytest.raises(ValueError, match="chroma_filter"):
+        encode(_rgb(_RED, _BLUE), subsampling="422", chroma_filter="box")
+
+
+def test_the_named_121_filter_is_the_co_sited_default() -> None:
+    frame = _impulse(8, at=3)
+    np.testing.assert_array_equal(
+        encode(frame, subsampling="422", chroma_filter="121"),
+        encode(frame, subsampling="422"),
+    )
 
 
 def test_unknown_siting_is_refused() -> None:
