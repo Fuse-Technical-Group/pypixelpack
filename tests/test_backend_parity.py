@@ -160,6 +160,18 @@ def test_encode_codes_agree_eager_and_compiled(
     )
 
 
+@pytest.mark.parametrize("subsampling", ["422", "420"])
+@pytest.mark.parametrize("width", [_WIDTH, _WIDTH - 1])
+def test_unfiltered_encode_codes_agree_eager_and_compiled(
+    subsampling: str, width: int
+) -> None:
+    rgb = rgb_frame(_HEIGHT, width, seed=4)
+    kw: dict[str, Any] = {"subsampling": subsampling, "chroma_filter": False}
+    _assert_parity(
+        lambda x: encode(x, **kw, xp=torch), rgb, encode(rgb, **kw), torch.uint16
+    )
+
+
 @pytest.mark.parametrize(
     ("subsampling", "siting", "width"), [("444", "cosited", _WIDTH - 1), *_SUBSAMPLED]
 )

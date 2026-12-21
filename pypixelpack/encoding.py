@@ -261,6 +261,11 @@ def _cosited(xp: Any, plane: Any, axis: int) -> Any:
     return t
 
 
+def _cosited_unfiltered(xp: Any, plane: Any, axis: int) -> Any:  # noqa: ARG001
+    """Each even sample along ``axis``, sited on itself, with no filter."""
+    return plane[_along(axis, _EVEN)]
+
+
 def _interleave(xp: Any, at: Any, between: Any, axis: int, size: int) -> Any:
     """``at`` on the even positions of ``axis`` and ``between`` on the odd,
     cut to ``size``."""
@@ -357,6 +362,7 @@ def encode(
     bits: int | None = None,
     subsampling: str | None = None,
     siting: str = _DEFAULT_SITING,
+    chroma_filter: bool = True,
     xp: Any = np,
 ) -> Any:
     """``(height, width, 3)`` float RGB in [0, 1] to ``uint16`` ``[Y, Cb, Cr]``.
@@ -366,11 +372,15 @@ def encode(
     ``subsampling`` is required and ``bits`` defaults to 10. ``"422"``
     and ``"420"`` place chroma where ``siting`` says: ``"cosited"`` on the
     even samples (and lines), as ST 2036-1 and BT.709 site it, or
-    ``"centred"`` between them by plain average. Codes clamp to the level
-    range's span. On ``xp``, on the input's device.
+    ``"centred"`` between them by plain average. Co-sited chroma is
+    filtered ``[1 2 1] / 4`` about its sample; ``chroma_filter=False``
+    takes each even sample's own chroma instead, so a synthetic frame that
+    holds one colour over each chroma block keeps its chroma exactly. Codes
+    clamp to the level range's span. On ``xp``, on the input's device.
 
     Raises :class:`ValueError` when neither ``layout`` nor ``subsampling``
-    is given.
+    is given, or when ``chroma_filter=False`` is asked of centred chroma,
+    which is the pair's mean by definition.
     """
     kr, kg, kb = _matrix(matrix)
     bits, subsampling = _resolve(layout, bits, subsampling)
@@ -381,6 +391,14 @@ def encode(
     subsample = _SITINGS.get(siting)
     if subsample is None:
         raise ValueError(f"unknown siting: {siting!r}")
+    if not chroma_filter:
+        if siting != "cosited":
+            raise ValueError(
+                f"chroma_filter=False takes each co-sited sample unfiltered; "
+                f"{siting!r} chroma is a mean by definition, so pass "
+                f'siting="cosited" or leave chroma_filter on'
+            )
+        subsample = _cosited_unfiltered
     r, g, b = _channels(xp, rgb)
 
     y_n = kr * r + kg * g + kb * b

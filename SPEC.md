@@ -153,7 +153,15 @@ default, puts it on the even luma sample (and the even line, for `420`), as
 SMPTE ST 2036-1:2014 section 7.7 and ITU-R BT.709-6 site it. Encode filters
 by `[1 2 1] / 4` about that sample, computed as `(left + right) × 0.25 +
 centre × 0.5`, and decode interpolates each sample between two as their
-mean. `centred` puts the sample between the pixels it covers: encode
+mean. `chroma_filter=False` keeps the co-sited siting and drops the
+encode filter: each pair takes its even sample's chroma, and each 4:2:0
+block its even sample on its even line. A synthetic frame that holds one
+colour over each chroma block, such as a pattern that identifies the
+links of a two-sample-interleave division, then keeps its 4:4:4 chroma
+exactly, where the filter would leak a quarter of each neighbouring
+block into it. Decode is unchanged, because the siting is. Centred
+chroma is a pair mean by definition, so `chroma_filter=False` with
+`centred` is refused. `centred` puts the sample between the pixels it covers: encode
 averages each pair, along the row before down the column, and decode
 repeats each sample over its pixels. Off either end, both read the edge
 sample again, so an odd trailing column or row filters as its own pair. A

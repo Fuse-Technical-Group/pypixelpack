@@ -453,6 +453,60 @@ def test_420_writes_each_blocks_chroma_to_all_four_pixels(
     )
 
 
+# Blue's own colour differences, unweighted: Cb 0.5 and Cr -0.0458 times 896
+# about 512.
+_FULL_BLUE = [960, 471]
+
+
+def test_422_unfiltered_takes_each_pairs_even_sample() -> None:
+    """``chroma_filter=False`` keeps the co-sited siting and drops the
+    filter: each pair carries its even sample's chroma, and an odd pixel
+    feeds no pair."""
+    odd = encode(_impulse(8, at=3), subsampling="422", chroma_filter=False)
+    assert _pair_chroma(odd) == [_NEUTRAL] * 4
+    even = encode(_impulse(8, at=4), subsampling="422", chroma_filter=False)
+    assert _pair_chroma(even) == [_NEUTRAL, _NEUTRAL, _FULL_BLUE, _NEUTRAL]
+
+
+def test_420_unfiltered_takes_each_blocks_even_sample_and_line() -> None:
+    on_even = encode(
+        _impulse(4, at=2, height=4, row=2), subsampling="420", chroma_filter=False
+    )
+    assert _pair_chroma(on_even, row=2) == [_NEUTRAL, _FULL_BLUE]
+    on_odd = encode(
+        _impulse(4, at=3, height=4, row=3), subsampling="420", chroma_filter=False
+    )
+    assert _pair_chroma(on_odd, row=2) == [_NEUTRAL, _NEUTRAL]
+
+
+@pytest.mark.parametrize("subsampling", ["422", "420"])
+def test_unfiltered_chroma_is_exact_for_a_frame_constant_over_each_block(
+    subsampling: str,
+) -> None:
+    """A synthetic frame that holds one colour over each chroma block, as an
+    interleaved link-identification pattern does, keeps its 4:4:4 chroma
+    exactly; the filter would mix each block with its neighbour."""
+    rows = 2 if subsampling == "420" else 1
+    blocks = rgb_frame(4 // rows, 6, seed=3)
+    frame = np.repeat(np.repeat(blocks, rows, axis=0), 2, axis=1)
+    exact = encode(frame, subsampling="444")
+    out = encode(frame, subsampling=subsampling, chroma_filter=False)
+    np.testing.assert_array_equal(out, exact)
+    assert not np.array_equal(encode(frame, subsampling=subsampling), exact)
+
+
+def test_unfiltered_centred_chroma_is_refused() -> None:
+    """Centred chroma is the pair's mean by definition, so it has no single
+    sample to take unfiltered."""
+    with pytest.raises(ValueError, match="chroma_filter"):
+        encode(
+            _rgb(_RED, _BLUE),
+            subsampling="422",
+            siting="centred",
+            chroma_filter=False,
+        )
+
+
 def test_unknown_siting_is_refused() -> None:
     with pytest.raises(ValueError, match="siting"):
         encode(_rgb(_RED, _BLUE), subsampling="422", siting="left")
