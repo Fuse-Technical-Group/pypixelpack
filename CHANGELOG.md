@@ -1,3 +1,11 @@
+# [0.7.0](https://github.com/Fuse-Technical-Group/pypixelpack/compare/v0.6.0...v0.7.0) (2026-12-21)
+
+
+### Features
+
+* **encoding:** name the co-sited chroma filter ([ce0ee92](https://github.com/Fuse-Technical-Group/pypixelpack/commit/ce0ee9293091a6a5ac9e25f77cb357bbc15d0aa8))
+* **encoding:** take co-sited chroma unfiltered on request ([b9a3056](https://github.com/Fuse-Technical-Group/pypixelpack/commit/b9a30561da0630009da71dc9a6308ed27a95e1d0))
+
 # [0.6.0](https://github.com/Fuse-Technical-Group/pypixelpack/compare/v0.5.1...v0.6.0) (2026-12-16)
 
 
