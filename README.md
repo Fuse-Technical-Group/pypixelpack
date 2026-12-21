@@ -122,6 +122,13 @@ An encoding has four parts:
   default, places it on the even samples and lines, as SMPTE ST 2036-1
   and BT.709 do, and filters it with `[1 2 1] / 4`. `centred` places it
   between each pair and averages the pair.
+- A **chroma filter** says how co-sited chroma is computed. `"121"`, the
+  default, filters it with `[1 2 1] / 4`, which suits camera and rendered
+  pictures. `"none"` carries each even sample's own chroma, which a
+  synthetic test pattern needs when it holds one colour over each chroma
+  block, because the filter mixes each block with its neighbour. The
+  siting is the same either way, so a receiver decodes both alike.
+  Centred chroma is a pair mean and takes no filter.
 
 A layout implies a depth and subsampling. `encoding_for(layout)` returns
 that `(bits, subsampling)` pair, from the `ENCODINGS` table: `v210` and
@@ -134,14 +141,16 @@ clamp to the level range.
 ### Encoding functions
 
 - `encode(rgb, *, matrix="bt709", levels="narrow", layout=None,
-  bits=None, subsampling=None, siting="cosited", xp=numpy)` maps
+  bits=None, subsampling=None, siting="cosited", chroma_filter=None,
+  xp=numpy)` maps
   `(H, W, 3)` float RGB in `[0, 1]` to `(H, W, 3)` `uint16`
   `[Y, Cb, Cr]`. Passing `layout` selects the depth and subsampling that
   layout carries, and a `bits` or `subsampling` that contradicts it is
   refused. Without a layout, `subsampling` is required and `bits` defaults
   to 10. A subsampled
   result writes each chroma sample to every pixel it covers, which is
-  the shape `pack` reads.
+  the shape `pack` reads. `chroma_filter` names the co-sited filter,
+  `"121"` unless set, or `"none"`; it is refused with centred siting.
 - `decode(ycbcr, *, matrix="bt709", levels="narrow", layout=None,
   bits=None, subsampling=None, siting="cosited", xp=numpy)` is the
   inverse, to within half a code per component. It returns `float32` RGB

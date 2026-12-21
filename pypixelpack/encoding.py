@@ -261,6 +261,11 @@ def _cosited(xp: Any, plane: Any, axis: int) -> Any:
     return t
 
 
+def _cosited_unfiltered(xp: Any, plane: Any, axis: int) -> Any:  # noqa: ARG001
+    """Each even sample along ``axis``, sited on itself, with no filter."""
+    return plane[_along(axis, _EVEN)]
+
+
 def _interleave(xp: Any, at: Any, between: Any, axis: int, size: int) -> Any:
     """``at`` on the even positions of ``axis`` and ``between`` on the odd,
     cut to ``size``."""
@@ -286,6 +291,9 @@ def _interpolate_up(xp: Any, samples: Any, axis: int, size: int) -> Any:
 
 
 _SITINGS = {"cosited": _cosited, "centred": _centred}
+# The filters co-sited chroma takes, by name: ``"121"`` is ``[1 2 1] / 4``
+# about each even sample, ``"none"`` the even sample itself.
+_CHROMA_FILTERS = {"121": _cosited, "none": _cosited_unfiltered}
 _UPSAMPLE = {"cosited": _interpolate_up, "centred": _repeat_up}
 _DEFAULT_SITING = "cosited"
 
@@ -357,6 +365,7 @@ def encode(
     bits: int | None = None,
     subsampling: str | None = None,
     siting: str = _DEFAULT_SITING,
+    chroma_filter: str | None = None,
     xp: Any = np,
 ) -> Any:
     """``(height, width, 3)`` float RGB in [0, 1] to ``uint16`` ``[Y, Cb, Cr]``.
@@ -366,11 +375,17 @@ def encode(
     ``subsampling`` is required and ``bits`` defaults to 10. ``"422"``
     and ``"420"`` place chroma where ``siting`` says: ``"cosited"`` on the
     even samples (and lines), as ST 2036-1 and BT.709 site it, or
-    ``"centred"`` between them by plain average. Codes clamp to the level
-    range's span. On ``xp``, on the input's device.
+    ``"centred"`` between them by plain average. ``chroma_filter`` names
+    how co-sited chroma is computed: ``"121"``, the default, filters
+    ``[1 2 1] / 4`` about each sample; ``"none"`` takes each even sample's
+    own chroma, so a synthetic frame that holds one colour over each chroma
+    block keeps its chroma exactly. Codes clamp to the level range's span.
+    On ``xp``, on the input's device.
 
     Raises :class:`ValueError` when neither ``layout`` nor ``subsampling``
-    is given.
+    is given, for an unknown ``chroma_filter``, or for any
+    ``chroma_filter`` with centred chroma, which is the pair's mean by
+    definition.
     """
     kr, kg, kb = _matrix(matrix)
     bits, subsampling = _resolve(layout, bits, subsampling)
@@ -381,6 +396,19 @@ def encode(
     subsample = _SITINGS.get(siting)
     if subsample is None:
         raise ValueError(f"unknown siting: {siting!r}")
+    if chroma_filter is not None:
+        if siting != "cosited":
+            raise ValueError(
+                f"chroma_filter names a co-sited filter, and {siting!r} chroma "
+                f'is a pair mean by definition; pass siting="cosited" or '
+                f"leave chroma_filter unset"
+            )
+        subsample = _CHROMA_FILTERS.get(chroma_filter)
+        if subsample is None:
+            raise ValueError(
+                f"unknown chroma_filter: {chroma_filter!r}; use one of "
+                f"{', '.join(map(repr, _CHROMA_FILTERS))}"
+            )
     r, g, b = _channels(xp, rgb)
 
     y_n = kr * r + kg * g + kb * b
